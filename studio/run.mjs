@@ -7,6 +7,7 @@ import { make } from './make.mjs';
 const API = String(process.env.WORKER_URL || '').replace(/\/$/, ''), KEY = process.env.STUDIO_KEY, MAX = Number(process.argv[2] || process.env.MAX_REELS || 4), UNTIL = Date.now() + Number(process.env.MINUTES || 32) * 60000;
 if (!API || !KEY) { console.error('Нужны WORKER_URL и STUDIO_KEY'); process.exit(1); }
 const QUIET = process.env.QUIET === '1'; // журнал GitHub может быть открытым: названия и подробности туда не пишем
+const NAP = Number(process.env.NAP_MS || 180000); // часы прыгнули дальше этого — компьютер спал, и ролик ни при чём
 const auth = { authorization: 'Bearer ' + KEY }, ASSETS = join(import.meta.dirname, 'assets'), OUT = process.env.OUT_DIR || join(import.meta.dirname, '..', 'out');
 
 async function api(path, init = {}, tries = 3) {
@@ -44,12 +45,18 @@ async function build(job) {
   console.log(`  готов: ${r.info.duration} с, ${(r.info.bytes / 1048576).toFixed(1)} МБ, голос ${r.info.voice}, музыка ${r.info.mood}, ${r.took.проверка} с работы`);
 }
 
-if (process.argv[1] && import.meta.filename === process.argv[1]) {
-  const skip = []; let made = 0, failed = 0;
+async function main() {
+  const skip = []; let made = 0, failed = 0, beat = Date.now(), slept = false; setInterval(() => { slept ||= Date.now() - beat > NAP; beat = Date.now(); }, 5000).unref();
   while (made + failed < MAX && Date.now() < UNTIL) {
-    const r = await api('next?skip=' + skip.join(',')); if (!r.ok) { console.error('«мозг» не отвечает:', r.status, await r.text()); process.exit(1); }
-    const job = await r.json(); if (!job.n) break; console.log(`Ролик ${job.n}${QUIET ? '' : ': ' + job.title}`);
-    try { await build(job); made++; } catch (e) { failed++; skip.push(job.n); console.error('  не вышло', QUIET ? '(причина в журнале «мозга»)' : e.message); await post('fail', { n: job.n, error: e.message, soft: !!e.soft }).catch(() => {}); }
+    const r = await api('next?skip=' + skip.join(',')).catch(() => null); if (!r || !r.ok) { console.error(r ? `«мозг» не отвечает: ${r.status} ${await r.text()}` : 'нет связи с «мозгом»'); return 1; }
+    const job = await r.json(); if (!job.n) break; console.log(`Ролик ${job.n}${QUIET ? '' : ': ' + job.title}`); slept = false;
+    try { await build(job); made++; } catch (e) {
+      if (slept || Date.now() - beat > NAP) Object.assign(e, { soft: true, message: 'компьютер уснул посреди ролика' });
+      failed++; skip.push(job.n); console.error('  не вышло', QUIET ? '(причина в журнале «мозга»)' : e.message); await post('fail', { n: job.n, error: e.message, soft: !!e.soft }).catch(() => {});
+    }
   }
-  console.log(`Собрано: ${made}, не вышло: ${failed}`); process.exit(failed && !made ? 1 : 0);
+  console.log(`Собрано: ${made}, не вышло: ${failed}`); return failed && !made ? 1 : 0;
 }
+
+// Без process.exit сразу после запросов в сеть: на Windows от этого падает сам Node. Таймер нужен, только если что-то не закрылось.
+if (process.argv[1] && import.meta.filename === process.argv[1]) { process.exitCode = await main(); setTimeout(() => process.exit(), 15000).unref(); }

@@ -1,4 +1,4 @@
-# Удалённый компьютер GitHub: три раза в день собирает ролики. Бесплатно в пределах 2 000 минут в месяц.
+# Удалённый компьютер GitHub: три раза в день собирает ролики. В открытом репозитории бесплатно и без счёта минут.
 name: studio
 on:
   schedule:
@@ -18,6 +18,7 @@ jobs:
       - name: Есть ли работа
         id: peek
         run: |
+          echo "::add-mask::${WORKER_URL#https://}" # адрес сервера не должен попасть в открытый журнал даже внутри ошибки
           n=$(curl -fsS --retry 3 -H "authorization: Bearer $STUDIO_KEY" "$WORKER_URL/studio/next?peek=1" | python3 -c 'import json,sys; print(json.load(sys.stdin)["jobs"])')
           echo "Роликов в очереди: $n"; echo "jobs=$n" >> "$GITHUB_OUTPUT"
       - name: Не засыпать

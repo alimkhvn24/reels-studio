@@ -12,7 +12,7 @@ const MOOD = { hook: ['drive', 'bounce', 'phonk'], lock: ['tension', 'phonk'], q
 // Главный поворот ролика: на него ставим сильную долю музыки.
 export function turning(cues) { const strong = ['found', 'cash', 'boom', 'slam']; const c = cues.filter(x => x.t > 3 && strong.includes(x.name)); return c.length ? c[0].t : 0; }
 
-export async function make({ scenario, images = {}, dir, ask, pages = Math.max(1, Math.min(3, cpus().length >> 1)), quick = false, log = console.log }) {
+export async function make({ scenario, images = {}, dir, ask, pages = Number(process.env.PAGES) || Math.max(1, Math.min(3, cpus().length >> 1)), quick = false, log = console.log }) {
   mkdirSync(dir, { recursive: true }); const t0 = Date.now(), took = {}; const lap = k => { took[k] = ((Date.now() - t0) / 1000).toFixed(1); };
   const { clips, by } = await voiceover(scenario, join(dir, 'voice'), ask); lap('голос');
   const web = await serve(dir); let stage;
