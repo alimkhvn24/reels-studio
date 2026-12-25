@@ -31,11 +31,20 @@ export function ru(n) {
 }
 const ordinal = n => { const w = uz(n); return w + (/[aeiou‘]$/.test(w) ? 'nchi' : 'inchi'); };
 
+// «38-й», «2-я», «5-го» по-русски: основа и окончание.
+const O1 = ['', 'перв', 'втор', 'трет', 'четвёрт', 'пят', 'шест', 'седьм', 'восьм', 'девят', 'десят'], O10 = ['', '', 'двадцат', 'тридцат', 'сороков', 'пятидесят', 'шестидесят', 'семидесят', 'восьмидесят', 'девяност'];
+const END = { й: 'ый', я: 'ая', е: 'ое', го: 'ого', му: 'ому', м: 'ом', х: 'ых', ю: 'ую' }, SOFT = { й: 'ий', я: 'ья', е: 'ье', го: 'ьего', му: 'ьему', м: 'ьем', х: 'ьих', ю: 'ью' };
+export function nth(n, end = 'й') {
+  const d = n % 100, k = d < 20 ? d : d % 10; if (!d) return n === 100 || n === 1000 ? (n === 100 ? 'сот' : 'тысячн') + END[end] : ru(n); const head = n - (k || d), stem = !k ? O10[d / 10] : k < 11 ? O1[k] : R1[k].slice(0, -1);
+  return [head ? ru(head) : '', stem + (k === 3 ? SOFT : end === 'й' && (k === 2 || (k > 5 && k < 9) || d === 40) ? { й: 'ой' } : END)[end]].filter(Boolean).join(' ');
+}
+const SHE = '(?=(?:минут|секунд|недел|штук|фраз|сумк|цен|карт|девушк|кнопк|пар|подруг|строк)(?:а|у|ы|и|я|ю)(?![а-яё]))'; // «две минуты», а не «два минуты»
+const russian = t => t.replace(/(\d+) (?=размер(?![а-яё]))/g, '$1-й ').replace(/(\d+)-(го|му|й|я|е|м|х|ю)(?![а-яё])/g, (_, n, e) => nth(+n, e)).replace(new RegExp('(\\d+) ' + SHE + '([а-яё]+)', 'g'), (_, n, w) => `${ru(+n).replace(/два$/, 'две').replace(/один$/, /[ую]$/.test(w) ? 'одну' : 'одна')} ${w}`);
+
 // Текст с экрана → то, что можно произнести: без цифр, значков и смайликов.
 export function speakable(text, lang = 'uz') {
-  const num = lang === 'ru' ? ru : uz;
-  return String(text).replace(/[*_«»"“”]/g, '').replace(/\p{Extended_Pictographic}/gu, '')
-    .replace(/(\d)[\s\u00a0](?=\d{3}(?!\d))/g, '$1')
+  const num = lang === 'ru' ? ru : uz, plain = String(text).replace(/[*_«»"“”]/g, '').replace(/\p{Extended_Pictographic}/gu, '').replace(/(\d)[\s\u00a0](?=\d{3}(?!\d))/g, '$1');
+  return (lang === 'ru' ? russian(plain) : plain)
     .replace(/(\d+)\s*%/g, (_, n) => num(+n) + (lang === 'ru' ? ' ' + form(+n, 'процент', 'процента', 'процентов') : ' foiz'))
     .replace(/\b(\d{1,2}):(\d{2})\b/g, (_, h, m) => (lang === 'ru' ? '' : 'soat ') + num(+h) + ' ' + (+m ? (+m < 10 ? num(0) + ' ' : '') + num(+m) : (lang === 'ru' ? 'ноль ноль' : '')))
     .replace(/(\d+)-(?=\p{L})/gu, (_, n) => (lang === 'ru' ? ru(+n) + ' ' : ordinal(+n) + ' '))
@@ -74,11 +83,15 @@ export function cut(x, texts) {
   return rate.every(r => r > mid * 0.42 && r < mid * 2.4) ? parts : null;
 }
 
+// Русский текст для запасного голоса: названия кириллицей, лишние знаки убраны. Ударения и «ё» модель ставит сама.
+const RU_NAMES = [[/\bAI\b/g, 'искусственный интеллект'], ...NAMES];
+export function cyrillicRu(text) { let s = String(text); for (const [a, b] of RU_NAMES) s = s.replace(a, b); return s.replace(/[^\p{Script=Cyrillic}\s.,!?-]/gu, ' ').replace(/\s+/g, ' ').trim(); }
+
 const model = () => process.env.SILERO_MODEL || join(import.meta.dirname, '..', '.cache', 'silero.pt');
-function silero(list, dir) {
+function silero(list, dir, lang) {
   if (!existsSync(model())) return null;
-  const jobs = join(dir, 'silero.json'); writeFileSync(jobs, JSON.stringify(list.map(l => ({ id: l.id, text: cyrillic(speakable(l.text, 'uz')).replace(/([^.!?])$/, '$1.') }))));
-  const r = spawnSync(process.env.PYTHON || 'python3', [join(import.meta.dirname, 'silero.py'), model(), jobs, dir, 'uzb_saida'], { encoding: 'utf8' });
+  const jobs = join(dir, 'silero.json'); writeFileSync(jobs, JSON.stringify(list.map(l => ({ id: l.id, text: (lang === 'ru' ? cyrillicRu : cyrillic)(speakable(l.text, lang)).replace(/([^.!?])$/, '$1.') }))));
+  const r = spawnSync(process.env.PYTHON || 'python3', [join(import.meta.dirname, 'silero.py'), model(), jobs, dir, lang === 'ru' ? 'ru_ekaterina' : 'uzb_saida'], { encoding: 'utf8' });
   if (r.status !== 0) { console.warn('запасной голос не сработал:', String(r.stderr || r.error).slice(-400)); return null; }
   return Object.fromEntries(list.map(l => [l.id, trim(decode(join(dir, l.id + '.wav')))]));
 }
@@ -91,7 +104,7 @@ export async function voiceover(scenario, dir, ask, needs) {
     const wav = await ask({ lang, lines: list.map(l => ({ text: speakable(l.text, lang), style: l.style })) });
     if (wav) { const f = join(dir, 'google.wav'); writeFileSync(f, wav); const parts = cut(decode(f), list.map(l => speakable(l.text, lang))); if (parts) return { clips: Object.fromEntries(list.map((l, i) => [l.id, parts[i]])), by: 'google' }; console.warn('голос Google не разделился на фразы, беру запасной'); }
   } catch (e) { console.warn('голос Google:', e.message); }
-  const clips = lang === 'uz' && needs !== 'google' ? silero(list, dir) : null;
+  const clips = needs !== 'google' ? silero(list, dir, lang) : null;
   return clips ? { clips, by: 'silero' } : { clips: {}, by: 'без голоса' };
 }
 export const durations = clips => Object.fromEntries(Object.entries(clips).map(([k, v]) => [k, +(v.length / SR).toFixed(3)]));

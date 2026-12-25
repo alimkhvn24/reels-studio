@@ -1,5 +1,5 @@
-# Запасной голос без интернета и ключей: Silero v5 CIS base (лицензия MIT), узбекский диктор uzb_saida.
-# Вход: файл JSON [{"id": "0", "text": "ҳаммаси кириллицей"}], выход: папка с id.wav
+# Запасной голос без интернета и ключей: Silero v5 CIS base (лицензия MIT), дикторы uzb_saida и ru_ekaterina.
+# Вход: файл JSON [{"id": "0", "text": "всё кириллицей"}], выход: папка с id.wav
 import json, os, sys, wave
 import torch
 

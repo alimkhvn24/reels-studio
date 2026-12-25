@@ -16,12 +16,12 @@ function grain(seed) {
 }
 const photos = async root => { await Promise.all([...root.querySelectorAll('img')].map(i => i.decode().catch(() => { throw new Error('картинка не открылась: ' + i.src); }))); };
 function context(o, problems) {
-  return { seed: o.seed || 7, problem: m => problems.push(m), voice: (id, text) => (text ? (o.voice && o.voice[id]) || guess(text) : 0), img: n => { const u = o.images && o.images[n]; if (!u) { problems.push('нет картинки ' + n); return o.blank || ''; } return u; } };
+  return { seed: o.seed || 7, ru: o.lang === 'ru', problem: m => problems.push(m), voice: (id, text) => (text ? (o.voice && o.voice[id]) || guess(text) : 0), img: n => { const u = o.images && o.images[n]; if (!u) { problems.push('нет картинки ' + n); return o.blank || ''; } return u; } };
 }
 
 async function load(scn, o = {}) {
   await Promise.all(['800 60px Manrope', '700 60px Manrope', '600 60px Manrope', '800 60px Unbounded', '700 60px Unbounded'].flatMap(f => [document.fonts.load(f, 'Aaoʻ'), document.fonts.load(f, 'Ая')]));
-  const problems = [], c = context({ ...o, seed: scn.seed }, problems), world = $('world');
+  const problems = [], c = context({ ...o, seed: scn.seed, lang: scn.lang }, problems), world = $('world');
   world.innerHTML = ''; $('cap').innerHTML = ''; $('stage').dataset.theme = scn.theme || 'aurora';
   $('ai').textContent = AI[scn.lang] || AI.uz; $('ai').style.top = '132px';
   $('grain').style.backgroundImage = grain(11);

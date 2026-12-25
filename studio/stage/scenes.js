@@ -158,7 +158,7 @@ function chat(s, i, c) {
   const steps = withIds(s, i).map(x => (seller && x.from === 'b' ? { ...x, from: 'x' } : x));
   if (s.say) steps.unshift({ say: s.say, ru: s.ru, id: `${i}` });
   const TOP = 452, fd = feed(steps, c, { win: 1480 - TOP - 210, start: 0.42, lead: s.tail ?? 0.55 });
-  const phone = el(`<div class="phone" style="top:${TOP}px"><div class="screen"><div class="head"><div class="ava"><div>${esc((s.shop || 'G').replace(/[^\p{L}]/gu, '').slice(0, 1).toUpperCase())}</div></div><div class="who"><b>${esc(s.shop || 'GetSavdo')}</b><span class="on">${esc(s.status || 'onlayn')}</span></div><div class="demo">demo</div>${s.clock ? `<div class="clock">${esc(s.clock)}</div>` : ''}</div></div></div>`);
+  const phone = el(`<div class="phone" style="top:${TOP}px"><div class="screen"><div class="head"><div class="ava"><div>${esc((s.shop || 'G').replace(/[^\p{L}]/gu, '').slice(0, 1).toUpperCase())}</div></div><div class="who"><b>${esc(s.shop || 'GetSavdo')}</b><span class="on">${esc(s.status || (c.ru ? 'онлайн' : 'onlayn'))}</span></div><div class="demo">demo</div>${s.clock ? `<div class="clock">${esc(s.clock)}</div>` : ''}</div></div></div>`);
   phone.firstElementChild.append(fd.root);
   root.append(phone);
   const clk = phone.querySelector('.clock');
@@ -240,7 +240,7 @@ function match(s, i, c) {
   });
   const sel = el('<div class="sel" style="width:312px;height:312px"></div>'); grid.append(sel);
   root.append(grid);
-  const snap = el(`<div class="snap" style="left:215px;top:500px;width:650px;height:760px"><div class="ph"><img src="${esc(c.img(s.photo))}"><div class="scan"></div></div><span>${esc(s.label || 'Shunisi bormi?')}</span></div>`);
+  const snap = el(`<div class="snap" style="left:215px;top:500px;width:650px;height:760px"><div class="ph"><img src="${esc(c.img(s.photo))}"><div class="scan"></div></div><span>${esc(s.label || (c.ru ? 'Такое есть?' : 'Shunisi bormi?'))}</span></div>`);
   root.append(snap);
   const card = el(`<div class="abs" style="left:150px;top:470px;width:780px"><div class="card" style="width:780px"><div class="pic" style="height:640px"><img src="${esc(c.img(s.found))}"></div><div class="in"><div class="nm" style="font-size:54px">${esc(s.name || '')}</div>${s.price ? `<div class="pr" style="font-size:72px">${esc(s.price)}</div>` : ''}${s.note ? `<div class="nt" style="font-size:38px">${esc(s.note)}</div>` : ''}</div></div></div>`);
   root.append(card);
@@ -283,7 +283,7 @@ function lock(s, i, c) {
   const shown = Math.max(list.length, Math.min(16, total));
   for (let k = 0; k < shown; k++) { ns.push({ t, x: list[k % list.length] }); cues.push([t, 'ding']); t += gap; gap = Math.max(0.12, gap * 0.8); }
   const dur = Math.max(t + 0.85, v + 0.4);
-  ns.forEach(n => { n.el = el(`<div class="ntf"><div class="ic">${ICON.chat()}</div><div class="tx"><b>${esc(n.x.who)}</b><p>${esc(n.x.text)}</p></div>${total > 2 ? '' : `<em>${esc(n.x.when || 'hozir')}</em>`}</div>`); root.append(n.el); });
+  ns.forEach(n => { n.el = el(`<div class="ntf"><div class="ic">${ICON.chat()}</div><div class="tx"><b>${esc(n.x.who)}</b><p>${esc(n.x.text)}</p></div>${total > 2 ? '' : `<em>${esc(n.x.when || (c.ru ? 'сейчас' : 'hozir'))}</em>`}</div>`); root.append(n.el); });
   const badge = total > 2 ? el('<div class="badge" style="right:56px;top:704px;min-width:184px;height:184px;padding:0 36px"></div>') : null;
   if (badge) root.append(badge);
   return {
@@ -310,7 +310,7 @@ function quiz(s, i, c) {
   const root = box(), v = c.voice(`${i}`, s.say), n = s.options.length;
   const ttl = title(s.lines || [s.question], { top: 205, height: 330, size: 84, min: 50 }); root.append(ttl.node);
   const ru = s.ru ? el(`<div class="ru">${esc(s.ru)}</div>`) : null; if (ru) root.append(ru);
-  const ops = s.options.map((o, k) => { const [a, b] = Array.isArray(o) ? o : [o]; const e = el(`<div class="opt"><div class="no">${'ABCD'[k]}</div><p>${esc(a)}${b ? `<small>${esc(b)}</small>` : ''}</p></div>`); root.append(e); return e; });
+  const ops = s.options.map((o, k) => { const [a, b] = Array.isArray(o) ? o : [o]; const e = el(`<div class="opt"><div class="no">${(c.ru ? 'АБВГ' : 'ABCD')[k]}</div><p>${esc(a)}${b ? `<small>${esc(b)}</small>` : ''}</p></div>`); root.append(e); return e; });
   const ring = el('<div class="ring"><svg width="230" height="230" viewBox="0 0 230 230"><circle cx="115" cy="115" r="96" fill="rgba(7,11,20,.7)" stroke="#27344f" stroke-width="18"/><circle class="arc" cx="115" cy="115" r="96" fill="none" stroke="var(--a)" stroke-width="18" stroke-linecap="round" stroke-dasharray="603" transform="rotate(-90 115 115)"/></svg><b>3</b></div>'); root.append(ring);
   const think = s.count || 3, start = Math.max(0.5 + n * 0.12, v + 0.1), open = start + think;
   const rv = s.reveal && s.reveal.say ? c.voice(`${i}.r`, s.reveal.say) : 0;
@@ -351,7 +351,7 @@ function stat(s, i, c) {
   const span = num.firstElementChild, r = rng(c.seed + 5), order = dots.map((_, k) => [r(), k]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
   const rank = []; order.forEach((k, z) => { rank[k] = z; });
   return {
-    el: root, dur: t + 0.25, cues, caps, ready() { span.textContent = (s.pre || '') + N + (s.suf || ''); let z = 290; num.style.fontSize = z + 'px'; while (span.offsetWidth > 940 && z > 90) { z -= 10; num.style.fontSize = z + 'px'; } },
+    el: root, dur: t + 0.25, cues, caps, ready() { for (const l of [s.unit, s.part_label]) { un.textContent = l || ''; for (let k = 62; un.offsetHeight > 112 && k > 34;) un.style.fontSize = (k -= 2) + 'px'; } delete un.dataset.v; span.textContent = (s.pre || '') + N + (s.suf || ''); let z = 290; num.style.fontSize = z + 'px'; while (span.offsetWidth > 940 && z > 90) { z -= 10; num.style.fontSize = z + 'px'; } },
     at(q) {
       const two = q >= turn;
       span.textContent = (s.pre || '') + (two ? Math.round(lerp(N, P, E.out(pr(q, turn, 0.45)))) : Math.round(N * E.out(pr(q, 0.05, 0.95)))).toLocaleString('ru-RU') + (s.suf || '');

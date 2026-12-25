@@ -18,6 +18,8 @@ export function rng(seed) { // одинаковый «случай» при од
   return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 export const glue = s => String(s ?? '').replace(/(\d) (?=\d{3}(?!\d))/g, '$1\u00a0'); // «4 900 000» не разрывается между строками
+// В русских заголовках короткое слово не остаётся одно в строке: «в следующий», «на 3 дня» переносятся вместе.
+export const stick = s => glue(s).replace(/(?<![а-яё])(\d{1,3}|[а-яё]{1,2}) (?=\*?([\p{L}\d]+))/giu, (m, a, w) => (/[а-яё]/i.test(a + w) && w.length < 13 ? a + '\u00a0' : m));
 export const esc = s => glue(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 export function el(html) { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; }
 export const css = (n, o) => { for (const k in o) n.style[k] = o[k]; return n; };
@@ -50,7 +52,7 @@ export function title(rows, { top, height, size = 118, min = 54, valign = 'cente
   all.forEach((row, line) => {
     const ln = el('<span class="ln"></span>');
     let hot = false;
-    glue(row).split(/(\*)/).forEach(part => {
+    stick(row).split(/(\*)/).forEach(part => {
       if (part === '*') { hot = !hot; return; }
       part.split(/([ \t\n]+)/).forEach(w => {
         if (!w) return;
