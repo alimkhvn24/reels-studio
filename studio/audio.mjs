@@ -154,12 +154,14 @@ export function wav(file, l, r) {
 }
 export function loudness(file) { const r = spawnSync(FFMPEG, ['-hide_banner', '-i', file, '-af', 'ebur128=peak=true', '-f', 'null', '-'], { maxBuffer: 1 << 26 }); const s = String(r.stderr), k = s.lastIndexOf('Summary'); return { i: Number(/I:\s+(-?[\d.]+) LUFS/.exec(s.slice(k))?.[1] ?? -70), peak: Number(/Peak:\s+(-?[\d.]+) dBFS/.exec(s.slice(k))?.[1] ?? 0) }; }
 
+// Удар на смене сцены глушил первый звук фразы («Бот» слышалось как «Год»): голос вступает чуть позже удара, а эффекты под ним заметно тише.
+const LATE = 0.07, UNDER = 0.7;
 // Всё вместе: голос главный, музыка и эффекты приседают под ним, на выходе громкость −14 LUFS, как любят соцсети.
-export function mix({ duration, cues, voices, clips, mood, seed, drop, out, song = true }) {
+export function mix({ duration, cues, voices, clips, mood, seed, drop, out, song = true, late = LATE, under = UNDER }) {
   const main = new Bus(duration), env = new Float32Array(main.n);
-  for (const v of voices) { const x = clips[v.id] && level(clips[v.id]); if (!x) continue; const a = Math.round(v.t * SR); for (let i = 0; i < x.length && a + i < main.n; i++) { main.l[a + i] += x[i]; main.r[a + i] += x[i]; } for (let i = Math.max(0, a - SR * 0.08 | 0); i < Math.min(env.length, a + x.length); i++) env[i] = 1; }
+  for (const v of voices) { const x = clips[v.id] && level(clips[v.id]); if (!x) continue; const a = Math.round((v.t + late) * SR); for (let i = 0; i < x.length && a + i < main.n; i++) { main.l[a + i] += x[i]; main.r[a + i] += x[i]; } for (let i = Math.max(0, a - SR * 0.08 | 0); i < Math.min(env.length, a + x.length); i++) env[i] = 1; }
   const talk = voices.some(v => clips[v.id]), up = 1 - Math.exp(-1 / (SR * 0.05)), dn = 1 - Math.exp(-1 / (SR * 0.32)); for (let i = 0, e = 0; i < env.length; i++) env[i] = e += (env[i] - e) * (env[i] > e ? up : dn); // 0…1: говорит ли сейчас голос, с мягкими краями
-  main.add(effects(cues, duration).each(i => 1 - 0.45 * env[i]), talk ? 0.5 : 0.62);
+  main.add(effects(cues, duration).each(i => 1 - under * env[i]), talk ? 0.5 : 0.62);
   if (song) {
     const m = music(mood, duration, seed, drop); let s = 0; for (let i = 0; i < m.n; i += 7) s += m.l[i] ** 2 + m.r[i] ** 2; const g = 0.105 / Math.sqrt(s / (m.n / 7) / 2 || 1);
     main.add(m.each(i => g * (1 - 0.74 * env[i])));
