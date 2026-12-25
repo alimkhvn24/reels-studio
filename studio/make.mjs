@@ -12,9 +12,11 @@ const MOOD = { hook: ['drive', 'bounce', 'phonk'], lock: ['tension', 'phonk'], q
 // Главный поворот ролика: на него ставим сильную долю музыки.
 export function turning(cues) { const strong = ['found', 'cash', 'boom', 'slam']; const c = cues.filter(x => x.t > 3 && strong.includes(x.name)); return c.length ? c[0].t : 0; }
 
-export async function make({ scenario, images = {}, dir, ask, pages = Number(process.env.PAGES) || Math.max(1, Math.min(3, cpus().length >> 1)), quick = false, log = console.log }) {
+// needs: 'any' — без голоса ролик не нужен, 'google' — нужен только живой. Нет такого голоса — останавливаемся сразу, кадры не рисуем.
+export async function make({ scenario, images = {}, dir, ask, needs, pages = Number(process.env.PAGES) || Math.max(1, Math.min(3, cpus().length >> 1)), quick = false, log = console.log }) {
   mkdirSync(dir, { recursive: true }); const t0 = Date.now(), took = {}; const lap = k => { took[k] = ((Date.now() - t0) / 1000).toFixed(1); };
-  const { clips, by } = await voiceover(scenario, join(dir, 'voice'), ask); lap('голос');
+  const { clips, by } = await voiceover(scenario, join(dir, 'voice'), ask, needs); lap('голос');
+  if (needs && by === 'без голоса') throw Object.assign(new Error(needs === 'google' ? 'живого голоса сейчас нет' : 'сегодня нет голоса для этого языка'), { soft: true });
   const web = await serve(dir); let stage;
   try {
     const urls = Object.fromEntries(Object.entries(images).map(([k, v]) => [k, v.startsWith('http') ? v : web.base + v]));

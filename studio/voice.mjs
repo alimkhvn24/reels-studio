@@ -83,15 +83,15 @@ function silero(list, dir) {
   return Object.fromEntries(list.map(l => [l.id, trim(decode(join(dir, l.id + '.wav')))]));
 }
 
-// ask — функция, которая просит у сервера голос Google и возвращает WAV или null.
-export async function voiceover(scenario, dir, ask) {
+// ask — функция, которая просит у сервера голос Google и возвращает WAV или null. needs: 'google' — запасной голос не подходит.
+export async function voiceover(scenario, dir, ask, needs) {
   mkdirSync(dir, { recursive: true });
   const list = lines(scenario), lang = scenario.lang || 'uz'; if (!list.length) return { clips: {}, by: 'без голоса' };
   if (ask) try {
     const wav = await ask({ lang, lines: list.map(l => ({ text: speakable(l.text, lang), style: l.style })) });
     if (wav) { const f = join(dir, 'google.wav'); writeFileSync(f, wav); const parts = cut(decode(f), list.map(l => speakable(l.text, lang))); if (parts) return { clips: Object.fromEntries(list.map((l, i) => [l.id, parts[i]])), by: 'google' }; console.warn('голос Google не разделился на фразы, беру запасной'); }
   } catch (e) { console.warn('голос Google:', e.message); }
-  const clips = lang === 'uz' ? silero(list, dir) : null;
+  const clips = lang === 'uz' && needs !== 'google' ? silero(list, dir) : null;
   return clips ? { clips, by: 'silero' } : { clips: {}, by: 'без голоса' };
 }
 export const durations = clips => Object.fromEntries(Object.entries(clips).map(([k, v]) => [k, +(v.length / SR).toFixed(3)]));

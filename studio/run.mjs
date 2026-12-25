@@ -39,7 +39,7 @@ async function build(job) {
     if (job.bank && existsSync(ready)) { images[name] = `/assets/story/${job.bank}-${name}.jpg`; continue; }
     const b = await picture(a.prompt, { seed: (s.seed || 1) * 10 + i++, ref: face && existsSync(face) ? readFileSync(face) : undefined }), f = name + (b[0] === 0x89 ? '.png' : '.jpg'); writeFileSync(join(dir, 'art', f), b); images[name] = '/work/art/' + f; console.log('  картинка', name);
   }
-  const r = await make({ scenario: s, images, dir, ask: q => voice({ ...q, seed: s.seed || job.n }) }); if (!r.ok) throw new Error('проверка: ' + r.bad.join('; ')); if (r.info.voice === 'без голоса') throw Object.assign(new Error('сегодня нет голоса для этого языка'), { soft: true });
+  const r = await make({ scenario: s, images, dir, ask: q => voice({ ...q, seed: s.seed || job.n, best: !!job.again }), needs: job.again ? 'google' : 'any' }); if (!r.ok) throw new Error('проверка: ' + r.bad.join('; '));
   for (const [kind, f] of [['video', r.video], ['cover', r.cover]]) { const u = await api(`file?n=${job.n}&kind=${kind}`, { method: 'PUT', headers: { 'content-type': 'application/octet-stream' }, body: readFileSync(f) }); if (!u.ok) throw new Error(`файл ${kind} не принят: ${await u.text()}`); }
   const d = await post('done', { n: job.n, length_ms: Math.round(r.info.duration * 1000), voice: r.info.voice, mood: r.info.mood, took: `собран за ${r.took.проверка} с` }); if (!d.ok) throw new Error('«мозг» не принял ролик: ' + await d.text());
   console.log(`  готов: ${r.info.duration} с, ${(r.info.bytes / 1048576).toFixed(1)} МБ, голос ${r.info.voice}, музыка ${r.info.mood}, ${r.took.проверка} с работы`);
@@ -49,7 +49,7 @@ async function main() {
   const skip = []; let made = 0, failed = 0, beat = Date.now(), slept = false; setInterval(() => { slept ||= Date.now() - beat > NAP; beat = Date.now(); }, 5000).unref();
   while (made + failed < MAX && Date.now() < UNTIL) {
     const r = await api('next?skip=' + skip.join(',')).catch(() => null); if (!r || !r.ok) { console.error(r ? `«мозг» не отвечает: ${r.status} ${await r.text()}` : 'нет связи с «мозгом»'); return 1; }
-    const job = await r.json(); if (!job.n) break; console.log(`Ролик ${job.n}${QUIET ? '' : ': ' + job.title}`); slept = false;
+    const job = await r.json(); if (!job.n) break; console.log(`Ролик ${job.n}${QUIET ? '' : ': ' + job.title}${job.again ? ' (живой голос)' : ''}`); slept = false;
     try { await build(job); made++; } catch (e) {
       if (slept || Date.now() - beat > NAP) Object.assign(e, { soft: true, message: 'компьютер уснул посреди ролика' });
       failed++; skip.push(job.n); console.error('  не вышло', QUIET ? '(причина в журнале «мозга»)' : e.message); await post('fail', { n: job.n, error: e.message, soft: !!e.soft }).catch(() => {});
