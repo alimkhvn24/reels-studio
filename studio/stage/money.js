@@ -93,7 +93,7 @@ export function crowd(s, i, c) {
   const shuffled = all.map(m => [r(), m]).sort((a, b) => a[0] - b[0]).map(x => x[1]), gone = [], steps = s.steps || []; let t = Math.max(1.5, v + 0.12);
   const marks = steps.map((x, j) => {
     const d = x.say ? c.voice(`${i}.${j}`, x.say) : 0, from = x.kind === 'gold' ? gone : shuffled, who = from.filter(m => (x.kind === 'gold' ? !m.gold : !m.bad)).slice(0, Number(x.take) || 0), e = { ...x, t, who };
-    who.forEach((m, k) => { const at = t + 0.15 + k * Math.min(0.22, 1.2 / who.length); if (x.kind === 'gold') { m.gold = at; m.tag = el(`<div class="tag">${esc(x.tag || '')}</div>`); css(m.tag, { left: m.x + size / 2 + 'px', top: m.y + size * 0.42 + 'px' }); root.append(m.tag); cues.push([at, 'cash']); } else { m.bad = at; gone.push(m); if (k < 7) cues.push([at, 'pop']); } });
+    who.forEach((m, k) => { const at = t + 0.15 + k * Math.min(0.22, 1.2 / who.length); if (x.kind === 'gold') { m.gold = at; m.tag = el(`<div class="tag">${esc(x.tag || '')}</div>`); css(m.tag, { left: clamp(m.x + size / 2, 205, 875) + 'px', top: m.y + size * 0.42 + 'px' }); root.append(m.tag); cues.push([at, 'cash']); } else { m.bad = at; gone.push(m); if (k < 7) cues.push([at, 'pop']); } });
     cues.push([t, x.kind === 'gold' ? 'boom' : 'buzz']); if (d) caps.push({ t: t + 0.05, dur: d, text: x.say, ru: x.ru, y: CAP, id: `${i}.${j}` }); t += Math.max(x.hold || 1.9, d + 0.15); return e;
   });
   const num = head.querySelector('b'), lab = head.querySelector('span');
