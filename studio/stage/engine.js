@@ -19,7 +19,7 @@ export function rng(seed) { // одинаковый «случай» при од
 }
 export const glue = s => String(s ?? '').replace(/(\d) (?=\d{3}(?!\d))/g, '$1\u00a0'); // «4 900 000» не разрывается между строками
 // В русских заголовках короткое слово не остаётся одно в строке: «в следующий», «на 3 дня» переносятся вместе.
-export const stick = s => glue(s).replace(/(?<![а-яё])(\d{1,3}|[а-яё]{1,2}) (?=\*?([\p{L}\d]+))/giu, (m, a, w) => (/[а-яё]/i.test(a + w) && w.length < 13 ? a + '\u00a0' : m));
+export const stick = s => glue(s).replace(/ (?=[—–](?: |$)|(?:бы|же|ли)(?![а-яё]))/giu, '\u00a0').replace(/(?<![а-яё])(\d{1,3}|[а-яё]{1,2}) (?=\*?([\p{L}\d]+))/giu, (m, a, w) => (/[а-яё]/i.test(a + w) && w.length < 13 && !/^(?:бы|же|ли)$/i.test(a) ? a + '\u00a0' : m)); // тире и «бы, же, ли» держатся за слово слева
 export const esc = s => glue(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 export function el(html) { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; }
 export const css = (n, o) => { for (const k in o) n.style[k] = o[k]; return n; };
@@ -96,16 +96,17 @@ export function picture(src, move = 'in', shade = 'bottom') {
   const node = el(`<div class="img"><img src="${esc(src)}"></div>`);
   const im = node.firstElementChild;
   const g = { bottom: 'linear-gradient(180deg,rgba(5,8,15,.62) 0%,rgba(5,8,15,.05) 24%,rgba(5,8,15,.10) 46%,rgba(5,8,15,.86) 74%,rgba(5,8,15,.96) 100%)',
-    all: 'linear-gradient(180deg,rgba(5,8,15,.72),rgba(5,8,15,.58) 40%,rgba(5,8,15,.86))', none: 'none' }[shade];
+    all: 'linear-gradient(180deg,rgba(5,8,15,.72),rgba(5,8,15,.58) 40%,rgba(5,8,15,.86))', none: 'none',
+    duel: 'linear-gradient(180deg,rgba(5,8,15,.88) 0%,rgba(5,8,15,.6) 32%,rgba(5,8,15,.06) 48%,rgba(5,8,15,.05) 64%,rgba(5,8,15,.8) 82%,rgba(5,8,15,.95) 100%)' }[shade];
   node.append(css(el('<div class="shade"></div>'), { background: g }));
-  let base = 1;
+  let base = 1; const low = shade === 'duel'; // над схваткой висят счётчики, внизу подпись: лица поднимаем между ними
   return {
     node,
-    place() { const r = Math.max(W / im.naturalWidth, H / im.naturalHeight); base = r * 1.04; im.style.width = im.naturalWidth + 'px'; im.style.margin = `${-im.naturalHeight / 2}px 0 0 ${-im.naturalWidth / 2}px`; },
+    place() { const r = Math.max(W / im.naturalWidth, H / im.naturalHeight); base = r * (low ? 1.18 : 1.04); im.style.width = im.naturalWidth + 'px'; im.style.margin = `${-im.naturalHeight / 2}px 0 0 ${-im.naturalWidth / 2}px`; },
     at(p) {
       const q = E.io(clamp(p)) * 0.5 + clamp(p) * 0.5;
       const m = { in: [1, 1.17, 0, 0, 0, -30], out: [1.18, 1.02, 0, 0, -26, 0], left: [1.14, 1.14, 60, -60, 0, 0], right: [1.14, 1.14, -60, 60, 0, 0], up: [1.14, 1.16, 0, 0, 60, -60] }[move] || [1, 1.15, 0, 0, 0, 0];
-      im.style.transform = `translate(${lerp(m[2], m[3], q).toFixed(2)}px,${lerp(m[4], m[5], q).toFixed(2)}px) scale(${(base * lerp(m[0], m[1], q)).toFixed(5)})`;
+      im.style.transform = `translate(${lerp(m[2], m[3], q).toFixed(2)}px,${(lerp(m[4], m[5], q) - (low ? 125 : 0)).toFixed(2)}px) scale(${(base * (low ? lerp(1, 1.06, q) : lerp(m[0], m[1], q))).toFixed(5)})`;
     }
   };
 }

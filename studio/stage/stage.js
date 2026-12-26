@@ -33,6 +33,8 @@ async function load(scn, o = {}) {
     for (const k of x.caps) { voices.push({ id: k.id, t: +(t + k.t).toFixed(3), dur: k.dur }); if (!k.hidden) caps.add({ ...k, t: t + k.t }); }
     t += x.dur; x.end = t; if (i < scn.scenes.length - 1) t -= CROSS;
   });
+  const old = $('watch'); if (old) old.remove(); // секундомер на весь ролик: «пока идёт ролик, магазин должен ответить»
+  if (scn.timer) $('stage').append(css(el('<div id="watch"><b></b></div>'), { top: '176px' }));
   await photos(world);
   scenes.forEach(x => { x.el.style.visibility = 'visible'; x.ready(); });
   const r = rng(c.seed), dust = Array.from({ length: 46 }, () => ({ x: r() * W, y: r() * H, s: 1.2 + r() * 3.4, v: 14 + r() * 40, a: 0.12 + r() * 0.4, k: r() * 6 }));
@@ -66,7 +68,7 @@ function seek(t) {
     if (next && t > next.start) { const p = E.in(pr(t, next.start, CROSS)); tr = s.via === 'zoom' ? `scale(${lerp(1, 1.28, p).toFixed(4)})` : s.via === 'side' ? `translateX(${(-p * 620).toFixed(1)}px)` : `translateY(${(-p * 760).toFixed(1)}px)`; op = 1 - p; }
     s.el.style.transform = tr; s.el.style.opacity = op.toFixed(3);
   });
-  caps.at(t);
+  caps.at(t); if (S.scn.timer) { const left = Math.max(0, dur - t), n = $('watch'); n.firstElementChild.textContent = `0:${String(Math.ceil(left - 0.05)).padStart(2, '0')}`; n.classList.toggle('hot', left < 6); n.style.transform = `translateX(-50%) scale(${(1 + (left < 6 ? 0.12 : 0.05) * Math.exp(-((t - dur) % 1 + 1) * 7)).toFixed(3)})`; }
   $('flash').style.opacity = flash.toFixed(3);
   $('bar').style.transform = `scaleX(${clamp(t / dur).toFixed(4)})`; $('bar').style.display = S.scn.progress === false ? 'none' : '';
 }
@@ -75,7 +77,7 @@ function seek(t) {
 async function cover(k, o = {}) {
   const problems = [], c = context(o, problems), world = $('world');
   await load({ scenes: [{ type: 'hook', lines: [' '], say: '' }], theme: k.theme, seed: k.seed, lang: k.lang }, o).catch(() => {});
-  world.innerHTML = ''; $('cap').innerHTML = ''; $('bar').style.display = 'none'; $('ai').textContent = ''; $('flash').style.opacity = 0;
+  if ($('watch')) $('watch').remove(); world.innerHTML = ''; $('cap').innerHTML = ''; $('bar').style.display = 'none'; $('ai').textContent = ''; $('flash').style.opacity = 0;
   const root = css(el('<div class="scene"></div>'), { visibility: 'visible' }); world.append(root);
   let pic = null; if (k.image) { pic = picture(c.img(k.image), 'in', 'bottom'); root.append(pic.node); }
   root.append(css(el(`<div class="kick"><b>${esc(k.kicker || '')}</b></div>`), { top: '520px', display: k.kicker ? 'flex' : 'none' }));

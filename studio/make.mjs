@@ -8,7 +8,7 @@ import { mix } from './audio.mjs';
 import { check } from './check.mjs';
 
 const pick = (list, seed) => list[seed % list.length];
-const MOOD = { hook: ['drive', 'bounce', 'phonk'], lock: ['tension', 'phonk'], quiz: ['bounce', 'drive'], split: ['drive', 'phonk'], story: ['tension', 'lofi'], stat: ['tension', 'drive'] };
+const MOOD = { hook: ['drive', 'bounce', 'phonk'], lock: ['tension', 'phonk'], quiz: ['bounce', 'drive'], split: ['drive', 'phonk'], story: ['tension', 'lofi'], stat: ['tension', 'drive'], duel: ['drive', 'phonk'], calc: ['tension', 'bounce'], crowd: ['tension', 'drive'] };
 // Главный поворот ролика: на него ставим сильную долю музыки.
 export function turning(cues) { const strong = ['found', 'cash', 'boom', 'slam']; const c = cues.filter(x => x.t > 3 && strong.includes(x.name)); return c.length ? c[0].t : 0; }
 

@@ -2,6 +2,7 @@
 // cues — звуки (секунда, имя), caps — подписи к голосу. Безопасная зона Instagram: y 170–1490, справа 120 px занято кнопками.
 import { W, H, clamp, lerp, pr, E, spring, rng, esc, el, css, tf, show, ICON, title, picture } from './engine.js';
 import { reading } from './say.js';
+import { duel, calc, crowd } from './money.js';
 
 const CAP_TOP = 190;
 const box = () => el('<div class="scene"></div>');
@@ -69,10 +70,10 @@ function hookProp(s, c, cues) {
     return { el: n, at: t => { n.style.transform = `scale(${lerp(1.16, 1, spring(t + 0.03, 2.2, 0.45)).toFixed(4)})`; } };
   }
   if (p.count) {
-    const n = el(`<div class="abs" style="left:0;right:0;top:${up ? 205 : 450}px;text-align:center;font:800 330px/1 Unbounded;letter-spacing:-.06em"></div>`);
+    const n = el(`<div class="abs" style="left:0;right:0;top:${up ? (p.unit ? 236 : 205) : 450}px;text-align:center;font:800 330px/1 Unbounded;letter-spacing:-.06em"></div>`), hue = p.bad ? 'loss' : 'g', unit = p.unit ? `<div class="unl">${esc(p.unit)}</div>` : '';
     const to = Number(p.count), pre = p.prefix || '';
     for (let k = 0; k < 9; k++) cues.push([k * 0.09, 'tick']);
-    return { el: n, ready() { n.innerHTML = `<span class="g">${pre}${to.toLocaleString('ru-RU')}</span>`; let z = up ? 210 : 330; n.style.fontSize = z + 'px'; while (n.firstElementChild.offsetWidth > 960 && z > 90) { z -= 10; n.style.fontSize = z + 'px'; } },
+    return { el: n, ready() { n.innerHTML = `<span class="${hue}">${pre}${to.toLocaleString('ru-RU')}</span>${unit}`; let z = up ? 210 : 330; n.style.fontSize = z + 'px'; while (n.firstElementChild.offsetWidth > 960 && z > 90) { z -= 10; n.style.fontSize = z + 'px'; } },
       at: t => { n.firstElementChild.textContent = pre + Math.round(to * lerp(0.35, 1, E.out(pr(t, 0, 0.9)))).toLocaleString('ru-RU'); n.style.transform = `scale(${(1 + 0.05 * Math.exp(-((t - 0.95) ** 2) * 90)).toFixed(4)})`; } };
   }
   return null;
@@ -157,26 +158,39 @@ function chat(s, i, c) {
   const seller = s.who === 'seller';
   const steps = withIds(s, i).map(x => (seller && x.from === 'b' ? { ...x, from: 'x' } : x));
   if (s.say) steps.unshift({ say: s.say, ru: s.ru, id: `${i}` });
-  const TOP = 452, fd = feed(steps, c, { win: 1480 - TOP - 210, start: 0.42, lead: s.tail ?? 0.55 });
+  const wants = steps.some(x => x.want != null), extra = wants || s.meter, TOP = extra ? 566 : 452, fd = feed(steps, c, { win: 1480 - TOP - 210, start: 0.42, lead: s.tail ?? 0.55 });
   const phone = el(`<div class="phone" style="top:${TOP}px"><div class="screen"><div class="head"><div class="ava"><div>${esc((s.shop || 'G').replace(/[^\p{L}]/gu, '').slice(0, 1).toUpperCase())}</div></div><div class="who"><b>${esc(s.shop || 'GetSavdo')}</b><span class="on">${esc(s.status || (c.ru ? 'онлайн' : 'onlayn'))}</span></div><div class="demo">demo</div>${s.clock ? `<div class="clock">${esc(s.clock)}</div>` : ''}</div></div></div>`);
   phone.firstElementChild.append(fd.root);
   root.append(phone);
   const clk = phone.querySelector('.clock');
   const jumps = []; let m = mins(s.clock);
-  fd.ev.forEach(e => { if (e.x.clock && m != null) { const to = mins(e.x.clock); if (to != null) { jumps.push({ t: e.t, a: m, b: to < m ? to + 1440 : to }); m = to; } } });
+  fd.ev.forEach(e => { if (e.x.clock && m != null) { const to = mins(e.x.clock); if (to != null) { jumps.push({ t: e.t, a: m, b: to < m ? to + 1440 : to, d: s.meter ? Math.max(0.8, (e.x.hold || 0.9) * 0.92) : 0.8 }); m = to; } } });
+  const gauge = extra ? overlay(s, c, fd, jumps) : null; if (gauge) root.append(gauge.el);
   const hot = fd.ev.filter(e => e.x.card || e.x.order).map(e => e.t);
   return {
-    el: root, dur: fd.end, cues: [[0, 'whoosh'], ...fd.cues()], caps: fd.caps(CAP_TOP),
-    ready() { const b = phone.querySelector('.who b'); for (let z = 42; z > 28 && b.scrollWidth > b.clientWidth;) b.style.fontSize = (z -= 2) + 'px'; fd.ready(); }, // длинное название уменьшаем, а не обрезаем
+    el: root, dur: fd.end, cues: [[0, 'whoosh'], ...fd.cues(), ...(gauge ? gauge.cues : [])], caps: fd.caps(CAP_TOP),
+    ready() { const b = phone.querySelector('.who b'); for (let z = 42; z > 28 && b.scrollWidth > b.clientWidth;) b.style.fontSize = (z -= 2) + 'px'; fd.ready(); if (gauge) gauge.ready(); }, // длинное название уменьшаем, а не обрезаем
     at(t) {
       const p = E.expo(pr(t, 0, 0.62));
       const bump = hot.reduce((z, h) => z + 0.022 * E.out(pr(t, h, 0.3)) * (1 - E.io(pr(t, h + 1.3, 0.6))), 0);
       const z = 1 + 0.018 * t / fd.end + bump;
       phone.style.transform = `perspective(2600px) translate(${(Math.sin(t * 0.7) * 5).toFixed(2)}px,${(lerp(760, 0, p) + Math.cos(t * 0.9) * 5).toFixed(2)}px) rotateY(${lerp(-16, 0, E.out(pr(t, 0, 0.9))) + Math.sin(t * 0.55) * 1.1}deg) rotateX(${lerp(12, 0, E.out(pr(t, 0, 0.8)))}deg) scale(${z.toFixed(4)})`;
-      fd.at(t);
-      if (clk && jumps.length) { let v = jumps[0].a; for (const j of jumps) if (t >= j.t) v = lerp(j.a, j.b, E.io(pr(t, j.t, 0.8))); clk.textContent = hhmm(v); clk.style.color = jumps.some(j => t > j.t && t < j.t + 0.85) ? 'var(--a)' : ''; }
+      fd.at(t); if (gauge) gauge.at(t);
+      if (clk && jumps.length) { let v = jumps[0].a; for (const j of jumps) if (t >= j.t) v = lerp(j.a, j.b, E.io(pr(t, j.t, j.d))); clk.textContent = hhmm(v); clk.style.color = jumps.some(j => t > j.t && t < j.t + j.d + 0.05) ? 'var(--a)' : ''; }
     }
   };
+}
+
+// Над телефоном: шкала «хочет купить» (падает от неудачной фразы) или счётчик, который считает деньги за каждую минуту молчания.
+const FACE = v => (v >= 85 ? '😍' : v >= 60 ? '🙂' : v >= 35 ? '😐' : v > 5 ? '😒' : '🚶');
+function overlay(s, c, fd, jumps) {
+  if (s.meter) {
+    const rate = Number(s.meter.rate) || 0, from = mins(s.clock) ?? 0, node = el(`<div class="meter"><small>${esc(s.meter.label || (c.ru ? 'Цена молчания' : 'Jimlik narxi'))}</small><div><b>0</b><em>${c.ru ? 'сум' : 'so‘m'}</em></div></div>`), b = node.querySelector('b'), cues = jumps.flatMap(j => Array.from({ length: Math.round(j.d / 0.13) }, (_, k) => [j.t + k * 0.13, 'tick']));
+    return { el: node, cues, ready() {}, at(t) { let v = from, hot = false; for (const j of jumps) if (t >= j.t) { v = lerp(j.a, j.b, E.io(pr(t, j.t, j.d))); hot = t < j.t + j.d; } b.textContent = Math.round((v - from) * rate).toLocaleString('ru-RU'); node.style.transform = `translateY(${(hot ? Math.sin(t * 60) * 2.5 : 0).toFixed(1)}px) scale(${(E.out(pr(t, 0.1, 0.35)) * (hot ? 1.03 : 1)).toFixed(3)})`; node.classList.toggle('hot', hot); } };
+  }
+  const pts = fd.ev.filter(e => e.x.want != null).map(e => ({ t: e.t + 0.12, v: clamp(Number(e.x.want), 0, 100) })), node = el(`<div class="want"><span>${esc(s.want || (c.ru ? 'Хочет купить' : 'Olish istagi'))}</span><div class="tr"><i></i></div><b></b></div>`), bar = node.querySelector('i'), face = node.querySelector('b');
+  const cues = pts.slice(1).map((p, k) => [p.t, p.v < pts[k].v ? 'buzz' : 'pop']);
+  return { el: node, cues, ready() {}, at(t) { let v = pts[0].v, jolt = 0; pts.forEach((p, k) => { if (k && t >= p.t) { v = lerp(v, p.v, E.out(pr(t, p.t, 0.5))); if (p.v < pts[k - 1].v) jolt = 10 * Math.exp(-(t - p.t) * 6); } }); bar.style.width = Math.max(3, v).toFixed(1) + '%'; bar.style.background = v >= 60 ? 'linear-gradient(90deg,#28c98d,#4cf0b4)' : v >= 35 ? 'linear-gradient(90deg,#f0a53a,#ffd04f)' : 'linear-gradient(90deg,#d8304a,#ff5d6c)'; const f = FACE(v); if (face.textContent !== f) face.textContent = f; node.style.transform = `translateX(${(Math.sin(t * 70) * jolt).toFixed(1)}px) scale(${E.out(pr(t, 0.1, 0.35)).toFixed(3)})`; } };
 }
 
 // ---------- кто продаст быстрее: два чата друг над другом ----------
@@ -364,21 +378,21 @@ function stat(s, i, c) {
 
 // ---------- список ----------
 function list(s, i, c) {
-  const root = box(), v = c.voice(`${i}`, s.say);
+  const root = box(), v = c.voice(`${i}`, s.say), abc = c.ru ? 'АБВГ' : 'ABCD', pic = s.image ? picture(c.img(s.image), s.move || 'in', 'all') : null; if (pic) root.append(pic.node);
   const ttl = title(s.lines || [s.title], { top: 190, height: 250, size: 84, min: 48 }); root.append(ttl.node);
   let t = s.say ? v + 0.15 : 0.7; const caps = s.say ? [{ t: 0.05, dur: v, text: s.say, hidden: true, id: `${i}` }] : [], cues = [[0, 'whoosh']];
   const items = s.items.map((x, j) => {
-    const bad = x.ok === false, mark = x.ok == null ? j + 1 : bad ? ICON.no('#fff', 50) : ICON.ok('#04121a', 50);
+    const bad = x.ok === false, mark = s.vote ? abc[j] : x.ok == null ? j + 1 : bad ? ICON.no('#fff', 50) : ICON.ok('#04121a', 50);
     const n = el(`<div class="item"><div class="mk ${bad ? 'no' : ''}">${mark}</div><p>${esc(x.text)}${x.ru ? `<small>${esc(x.ru)}</small>` : ''}</p></div>`); root.append(n);
     const d = x.say ? c.voice(`${i}.${j}`, x.say) : 0; const e = { n, t }; if (d) caps.push({ t: t + 0.05, dur: d, text: x.say, hidden: true, id: `${i}.${j}` });
     cues.push([t, bad ? 'buzz' : 'pop']); t += Math.max(reading(x.text) + 0.25, d + 0.2); return e;
   });
-  note(root, s.note);
+  note(root, s.note); const end = t + (s.vote ? 1.3 : 0.45); if (s.vote) cues.push([end - 0.9, 'found']);
   return {
-    el: root, dur: t + 0.45, cues, caps,
-    ready() { ttl.place(c, 'список'); let y = Math.max(ttl.bottom + 44, 440); const hs = items.map(e => e.n.offsetHeight), sum = hs.reduce((a, b) => a + b, 0), gap = Math.min(36, Math.max(12, (1470 - y - sum) / items.length)); items.forEach((e, k) => { e.n.style.top = y + 'px'; e.g = css(el(`<div class="ghost"><b>${k + 1}</b></div>`), { top: y + 'px', height: hs[k] + 'px' }); root.insertBefore(e.g, items[0].n); y += hs[k] + gap; }); if (y > 1540) c.problem('список не влез'); },
-    at(q) { ttl.at(q); items.forEach((e, k) => { show(e.g, pr(q, 0.15 + k * 0.1, 0.2) * (1 - pr(q, e.t, 0.12))); });
-      items.forEach((e, k) => { const a = q - e.t, p = spring(a, 2.6, 0.58), next = items[k + 1]; const dim = next ? pr(q, next.t, 0.25) * 0.42 : 0; show(e.n, clamp(a / 0.1) * (1 - dim)); tf(e.n, (1 - p) * 200, 0, lerp(0.9, 1, p)); });
+    el: root, dur: end, cues, caps,
+    ready() { if (pic) pic.place(); ttl.place(c, 'список'); let y = Math.max(ttl.bottom + 44, 440); const hs = items.map(e => e.n.offsetHeight), sum = hs.reduce((a, b) => a + b, 0), gap = Math.min(36, Math.max(12, (1470 - y - sum) / items.length)); items.forEach((e, k) => { e.n.style.top = y + 'px'; e.g = css(el(`<div class="ghost"><b>${s.vote ? abc[k] : k + 1}</b></div>`), { top: y + 'px', height: hs[k] + 'px' }); root.insertBefore(e.g, items[0].n); y += hs[k] + gap; }); if (y > 1540) c.problem('список не влез'); },
+    at(q) { ttl.at(q); if (pic) pic.at(q / end); items.forEach((e, k) => { show(e.g, pr(q, 0.15 + k * 0.1, 0.2) * (1 - pr(q, e.t, 0.12))); });
+      items.forEach((e, k) => { const a = q - e.t, p = spring(a, 2.6, 0.58), next = items[k + 1]; const dim = (next ? pr(q, next.t, 0.25) * 0.42 : 0) * (s.vote ? 1 - pr(q, end - 0.9, 0.3) : 1); show(e.n, clamp(a / 0.1) * (1 - dim)); tf(e.n, (1 - p) * 200, 0, lerp(0.9, 1, p)); });
     }
   };
 }
@@ -388,13 +402,14 @@ function story(s, i, c) {
   const root = box(), v = c.voice(`${i}`, s.say), dur = Math.max(s.dur || 0, v + 0.22, 1.5);
   const pic = picture(c.img(s.image), s.move || 'in'); root.append(pic.node);
   const tag = s.tag ? el(`<div class="kick" style="top:215px"><b>${esc(s.tag)}</b></div>`) : null; if (tag) root.append(tag);
+  const math = (s.math || []).map((m, k, l) => ({ n: el(`<div class="mth">${esc(m).replace(/\*([^*]+)\*/g, '<b>$1</b>')}</div>`), t: 0.15 + k * Math.max(0.6, v * 0.75 / l.length) })), sums = math.length ? css(el('<div class="mths"></div>'), { top: tag ? '310px' : '205px' }) : null; if (sums) { math.forEach(m => sums.append(m.n)); root.append(sums); }
   let say = null; // реплика героя
   if (s.bubble) { say = el(`<div class="abs" style="left:70px;right:70px;top:${s.bubble_y || 330}px;display:flex;justify-content:${s.bubble_side === 'right' ? 'flex-end' : 'flex-start'}"><div class="bub" style="max-width:820px;background:#fff;color:#111a2c;font-weight:800;font-size:58px;border-bottom-${s.bubble_side === 'right' ? 'right' : 'left'}-radius:12px;box-shadow:0 30px 70px -20px rgba(0,0,0,.7)">${esc(s.bubble)}</div></div>`); root.append(say); }
   return {
-    el: root, dur, cues: [[0, s.sfx || 'whoosh'], ...(s.bubble ? [[0.3, 'pop']] : [])],
+    el: root, dur, cues: [[0, s.sfx || 'whoosh'], ...(s.bubble ? [[0.3, 'pop']] : []), ...math.map(m => [m.t, 'pop'])],
     caps: s.say ? [{ t: 0.05, dur: v, text: s.say, ru: s.ru, y: 1455, anchor: 'bottom', id: `${i}` }] : [],
-    ready() { pic.place(); },
-    at(t) { pic.at(t / dur); if (tag) tag.style.transform = `scale(${spring(t, 2.6, 0.55).toFixed(3)})`; if (say) { const p = spring(t - 0.28, 2.6, 0.5); show(say, clamp((t - 0.28) / 0.08)); say.style.transform = `scale(${lerp(0.7, 1, p).toFixed(3)})`; say.style.transformOrigin = s.bubble_side === 'right' ? '90% 100%' : '10% 100%'; } }
+    ready() { pic.place(); for (const m of math) for (let z = 62; m.n.scrollWidth > 900 && z > 32;) m.n.style.fontSize = (z -= 2) + 'px'; },
+    at(t) { pic.at(t / dur); for (const m of math) { const p = spring(t - m.t, 2.7, 0.5); show(m.n, clamp((t - m.t) / 0.08)); m.n.style.transform = `scale(${lerp(0.7, 1, p).toFixed(3)})`; } if (tag) tag.style.transform = `scale(${spring(t, 2.6, 0.55).toFixed(3)})`; if (say) { const p = spring(t - 0.28, 2.6, 0.5); show(say, clamp((t - 0.28) / 0.08)); say.style.transform = `scale(${lerp(0.7, 1, p).toFixed(3)})`; say.style.transformOrigin = s.bubble_side === 'right' ? '90% 100%' : '10% 100%'; } }
   };
 }
 
@@ -423,4 +438,4 @@ function cta(s, i, c) {
   };
 }
 
-export const SCENES = { hook, big, chat, split, match, lock, quiz, stat, list, story, cta };
+export const SCENES = { hook, big, chat, split, match, lock, quiz, stat, list, story, cta, duel, calc, crowd };

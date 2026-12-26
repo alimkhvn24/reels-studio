@@ -64,23 +64,37 @@ export function cyrillic(text) {
 }
 
 // ---------- одна дорожка на все фразы → отдельные фразы ----------
-// Ищем паузы и выбираем те, что лучше всего совпадают с длиной текста.
-export function cut(x, texts) {
-  const n = texts.length; if (n === 1) return [trim(x)];
-  const w = Math.round(SR * 0.02), env = []; let peak = 0;
-  for (let i = 0; i + w <= x.length; i += w) { let s = 0; for (let j = 0; j < w; j++) s += x[i + j] ** 2; const v = Math.sqrt(s / w); env.push(v); peak = Math.max(peak, v); }
-  const gaps = []; let a = -1; const lim = Math.max(0.0025, peak * 0.035);
-  env.forEach((v, i) => { if (v < lim) { if (a < 0) a = i; } else { if (a > 0 && i - a >= 8) gaps.push({ mid: (a + i) / 2 * w, len: (i - a) * 0.02 }); a = -1; } });
-  if (gaps.length < n - 1) return null;
-  const len = texts.map(t => t.length + 6), total = len.reduce((s, v) => s + v, 0), want = []; let c = 0; for (let i = 0; i < n - 1; i++) { c += len[i]; want.push(c / total * x.length); }
-  const cost = (i, g) => Math.abs(g.mid - want[i]) / SR - Math.min(1.4, g.len) * 2.2, best = want.map(() => gaps.map(() => [Infinity, -1]));
-  for (let i = 0; i < n - 1; i++) for (let k = i; k < gaps.length; k++) { if (!i) { best[0][k] = [cost(0, gaps[k]), -1]; continue; } for (let p = i - 1; p < k; p++) { const v = best[i - 1][p][0] + cost(i, gaps[k]); if (v < best[i][k][0]) best[i][k] = [v, p]; } }
-  let k = gaps.map((_, j) => j).reduce((m, j) => (best[n - 2][j][0] < best[n - 2][m][0] ? j : m), n - 2); const cuts = [];
-  for (let i = n - 2; i >= 0; i--) { cuts.unshift(Math.round(gaps[k].mid)); k = best[i][k][1]; }
-  const parts = [0, ...cuts, x.length].slice(0, -1).map((s, i, all) => trim(x.slice(s, all[i + 1] ?? x.length)));
-  // если какая-то фраза вышла подозрительно короткой или длинной, лучше взять запасной голос, чем испортить ролик
-  const rate = parts.map((p, i) => texts[i].length / (p.length / SR)), mid = [...rate].sort((q, r) => q - r)[Math.floor(n / 2)];
-  return rate.every(r => r > mid * 0.42 && r < mid * 2.4) ? parts : null;
+// Голос иногда молчит внутри фразы дольше, чем между фразами, поэтому одной длины паузы мало. Берём такие места, при которых
+// каждая фраза звучит с одной и той же скоростью (считаем только саму речь, без тишины), а паузы между фразами подлиннее.
+const FRAME = Math.round(SR * 0.02);
+function pauses(x, k = 0.035) { // тишина не короче 0,16 с; talk[i] — сколько кадров речи было до кадра i
+  const env = [], gaps = [], talk = [0]; let peak = 0, a = -1;
+  for (let i = 0; i + FRAME <= x.length; i += FRAME) { let s = 0; for (let j = 0; j < FRAME; j++) s += x[i + j] ** 2; const v = Math.sqrt(s / FRAME); env.push(v); peak = Math.max(peak, v); }
+  const lim = Math.max(0.0025, peak * k); env.forEach((v, i) => { const quiet = v < lim; talk.push(talk[i] + !quiet); if (quiet) { if (a < 0) a = i; } else { if (a > 0 && i - a >= 8) gaps.push({ a, b: i, len: (i - a) * 0.02 }); a = -1; } });
+  return { gaps, talk };
+}
+function split(gaps, talk, len, rate) {
+  const n = len.length - 1, m = gaps.length, T = gaps.map(g => talk[g.a]), best = Array.from({ length: n }, () => new Array(m).fill(Infinity)), prev = best.map(() => new Array(m).fill(-1));
+  const off = (i, t) => Math.log(Math.max(1, t) / (len[i] * rate[i])) ** 2 / (0.034 + 18 / len[i] ** 2); // короткие фразы гуляют по скорости сильнее длинных
+  for (let i = 0; i < n; i++) for (let k = i; k < m; k++) for (let p = i ? i - 1 : k - 1; p < k; p++) { const v = (i ? best[i - 1][p] : 0) + off(i, T[k] - (i ? T[p] : 0)) - Math.min(1.4, gaps[k].len) * 3; if (v < best[i][k]) { best[i][k] = v; prev[i][k] = p; } }
+  let k = -1, low = Infinity; for (let j = n - 1; j < m; j++) { const v = best[n - 1][j] + off(n, talk.at(-1) - T[j]); if (v < low) { low = v; k = j; } } if (k < 0) return null;
+  const cuts = []; for (let i = n - 1; i >= 0; i--) { cuts.unshift(k); k = prev[i][k]; } return { cuts, spoken: [...cuts.map(c => T[c]), talk.at(-1)].map((t, i) => t - (i ? T[cuts[i - 1]] : 0)) };
+}
+export function cut(x, texts, who = []) { // who — кто говорит: у рассказчика и героя разная скорость
+  if (texts.length === 1) return [trim(x)];
+  const len = texts.map(t => Math.max(3, String(t).replace(/[^\p{L}\p{N}]+/gu, ' ').trim().length)), sum = len.reduce((s, v) => s + v, 0);
+  for (const k of [0.035, 0.06, 0.1]) {
+    const { gaps, talk } = pauses(x, k), pace = talk.at(-1) / sum; let rate = len.map(() => pace), r = null; if (gaps.length < texts.length - 1) continue;
+    for (let turn = 0; turn < 2; turn++) { r = split(gaps, talk, len, rate); if (!r) break; const by = {}; r.spoken.forEach((t, i) => { const w = by[who[i] || ''] ||= { t: 40 * pace, c: 40 }; w.t += t; w.c += len[i]; }); rate = len.map((_, i) => by[who[i] || ''].t / by[who[i] || ''].c); }
+    // если какая-то фраза вышла подозрительно короткой или длинной, лучше взять запасной голос, чем испортить ролик
+    if (r && r.spoken.every((t, i) => { const q = t / (len[i] * rate[i]), wide = len[i] < 12 ? 3.5 : 2.2; return q < wide && q > 1 / wide; })) { const at = r.cuts.map(c => Math.round((gaps[c].a + gaps[c].b) / 2 * FRAME)); return [0, ...at].map((p, i) => trim(x.slice(p, at[i] ?? x.length))); }
+  }
+  return null;
+}
+// Тишина внутри фразы не длиннее трети секунды: в коротком ролике она звучит как обрыв. Многоточие оставляет паузу подлиннее.
+export function tighten(x, most = 0.34) {
+  const keep = Math.round(most * SR), out = []; let from = 0; for (const g of pauses(x).gaps) { const extra = (g.b - g.a) * FRAME - keep; if (extra <= 0) continue; const at = g.a * FRAME + (keep >> 1); out.push(x.subarray(from, at)); from = at + extra; }
+  if (!from) return x; out.push(x.subarray(from)); const r = new Float32Array(out.reduce((n, p) => n + p.length, 0)); let p = 0; for (const q of out) { r.set(q, p); p += q.length; } return r;
 }
 
 // Русский текст для запасного голоса: названия кириллицей, лишние знаки убраны. Ударения и «ё» модель ставит сама.
@@ -96,13 +110,15 @@ function silero(list, dir, lang) {
   return Object.fromEntries(list.map(l => [l.id, trim(decode(join(dir, l.id + '.wav')))]));
 }
 
+// Узбекские oʻ и gʻ для Google пишем настоящей буквой ʻ (U+02BB), а не кавычкой: в пробе голосов с ней было меньше всего ошибок.
+const letters = t => t.replace(/([og])[‘'`]/gi, '$1ʻ').replace(/(\p{L})’(?=\p{L})/gu, '$1ʼ');
 // ask — функция, которая просит у сервера голос Google и возвращает WAV или null. needs: 'google' — запасной голос не подходит.
 export async function voiceover(scenario, dir, ask, needs) {
   mkdirSync(dir, { recursive: true });
   const list = lines(scenario), lang = scenario.lang || 'uz'; if (!list.length) return { clips: {}, by: 'без голоса' };
   if (ask) try {
-    const wav = await ask({ lang, lines: list.map(l => ({ text: speakable(l.text, lang), style: l.style })) });
-    if (wav) { const f = join(dir, 'google.wav'); writeFileSync(f, wav); const parts = cut(decode(f), list.map(l => speakable(l.text, lang))); if (parts) return { clips: Object.fromEntries(list.map((l, i) => [l.id, parts[i]])), by: 'google' }; console.warn('голос Google не разделился на фразы, беру запасной'); }
+    const wav = await ask({ lang, host: scenario.host, lines: list.map(l => ({ text: letters(speakable(l.text, lang)), style: l.style, by: l.by })) });
+    if (wav) { const f = join(dir, 'google.wav'); writeFileSync(f, wav); const parts = cut(decode(f), list.map(l => speakable(l.text, lang)), list.map(l => (l.by && l.by !== scenario.host ? l.by : ''))); if (parts) return { clips: Object.fromEntries(list.map((l, i) => [l.id, tighten(parts[i], /…/.test(l.text) ? 0.6 : 0.34)])), by: 'google' }; console.warn('голос Google не разделился на фразы, беру запасной'); }
   } catch (e) { console.warn('голос Google:', e.message); }
   const clips = needs !== 'google' ? silero(list, dir, lang) : null;
   return clips ? { clips, by: 'silero' } : { clips: {}, by: 'без голоса' };

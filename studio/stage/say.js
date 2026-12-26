@@ -1,14 +1,15 @@
 // Что произносит диктор: общий список фраз для озвучки (Node) и для сцены (браузер).
 // Порядок фраз = порядок в ролике. Ключ: номер сцены, а для шага внутри сцены ещё и номер шага.
 
-export const STEP_KEYS = ['steps', 'items'];
+export const STEP_KEYS = ['steps', 'items', 'rows'];
 
 export function lines(scenario) {
   const out = [];
   (scenario.scenes || []).forEach((s, i) => {
-    if (s.say) out.push({ id: `${i}`, text: s.say, ru: s.ru || '', style: s.tone || '' });
-    for (const k of STEP_KEYS) (s[k] || []).forEach((x, j) => { if (x && x.say) out.push({ id: `${i}.${j}`, text: x.say, ru: x.ru || '', style: x.tone || '' }); });
-    if (s.reveal && s.reveal.say) out.push({ id: `${i}.r`, text: s.reveal.say, ru: s.reveal.ru || '', style: s.reveal.tone || '' });
+    const put = (x, id) => { if (x && x.say) out.push({ id, text: x.say, ru: x.ru || '', style: x.tone || '', by: x.by || '' }); }; // by — кто говорит: пусто у диктора, имя у героя
+    put(s, `${i}`);
+    for (const k of STEP_KEYS) (s[k] || []).forEach((x, j) => put(x, `${i}.${j}`));
+    put(s.reveal || s.total, `${i}.r`);
   });
   return out;
 }
