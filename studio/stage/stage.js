@@ -28,7 +28,7 @@ async function load(scn, o = {}) {
   let t = 0; const scenes = [], cues = [], voices = [], caps = new Captions($('cap'));
   scn.scenes.forEach((s, i) => {
     if (!SCENES[s.type]) throw new Error('нет сцены ' + s.type);
-    const x = SCENES[s.type](s, i, c); x.start = t; x.s = s; x.el.style.zIndex = i; world.append(x.el); scenes.push(x);
+    const x = SCENES[s.type](s, i, c); x.start = t; x.s = s; x.el.style.zIndex = i; if (scn.timer && ['list', 'quiz'].includes(s.type)) x.el.style.top = '130px'; /* под секундомером заголовку нужно место */ world.append(x.el); scenes.push(x);
     for (const [q, name] of x.cues) cues.push({ t: +(t + q).toFixed(3), name });
     for (const k of x.caps) { voices.push({ id: k.id, t: +(t + k.t).toFixed(3), dur: k.dur }); if (!k.hidden) caps.add({ ...k, t: t + k.t }); }
     t += x.dur; x.end = t; if (i < scn.scenes.length - 1) t -= CROSS;
