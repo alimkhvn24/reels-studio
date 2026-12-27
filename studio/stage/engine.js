@@ -96,6 +96,7 @@ export function picture(src, move = 'in', shade = 'bottom') {
   const node = el(`<div class="img"><img src="${esc(src)}"></div>`);
   const im = node.firstElementChild;
   const g = { bottom: 'linear-gradient(180deg,rgba(5,8,15,.62) 0%,rgba(5,8,15,.05) 24%,rgba(5,8,15,.10) 46%,rgba(5,8,15,.86) 74%,rgba(5,8,15,.96) 100%)',
+    top: 'linear-gradient(180deg,rgba(5,8,15,.9) 0%,rgba(5,8,15,.66) 26%,rgba(5,8,15,.08) 42%,rgba(5,8,15,.06) 62%,rgba(5,8,15,.8) 82%,rgba(5,8,15,.95) 100%)',
     all: 'linear-gradient(180deg,rgba(5,8,15,.72),rgba(5,8,15,.58) 40%,rgba(5,8,15,.86))', none: 'none',
     duel: 'linear-gradient(180deg,rgba(5,8,15,.88) 0%,rgba(5,8,15,.6) 32%,rgba(5,8,15,.06) 48%,rgba(5,8,15,.05) 64%,rgba(5,8,15,.8) 82%,rgba(5,8,15,.95) 100%)' }[shade];
   node.append(css(el('<div class="shade"></div>'), { background: g }));

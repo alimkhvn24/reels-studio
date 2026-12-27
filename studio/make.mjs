@@ -4,6 +4,7 @@ import { cpus } from 'node:os';
 import { join } from 'node:path';
 import { serve, openStage, film, stills, sheet, coverShot } from './render.mjs';
 import { voiceover, durations } from './voice.mjs';
+import { ear } from './ear.mjs';
 import { mix } from './audio.mjs';
 import { check } from './check.mjs';
 
@@ -15,7 +16,7 @@ export function turning(cues) { const strong = ['found', 'cash', 'boom', 'slam']
 // needs: 'any' — без голоса ролик не нужен, 'google' — нужен только живой. Нет такого голоса — останавливаемся сразу, кадры не рисуем.
 export async function make({ scenario, images = {}, dir, ask, needs, pages = Number(process.env.PAGES) || Math.max(1, Math.min(3, cpus().length >> 1)), quick = false, log = console.log }) {
   mkdirSync(dir, { recursive: true }); const t0 = Date.now(), took = {}; const lap = k => { took[k] = ((Date.now() - t0) / 1000).toFixed(1); };
-  const { clips, by } = await voiceover(scenario, join(dir, 'voice'), ask, needs); lap('голос');
+  const { clips, by, heard } = await voiceover(scenario, join(dir, 'voice'), ask, needs, ear); lap('голос');
   if (needs && by === 'без голоса') throw Object.assign(new Error(needs === 'google' ? 'живого голоса сейчас нет' : 'сегодня нет голоса для этого языка'), { soft: true });
   const web = await serve(dir); let stage;
   try {
@@ -28,8 +29,10 @@ export async function make({ scenario, images = {}, dir, ask, needs, pages = Num
     const video = join(dir, 'reel.mp4'), cover = join(dir, 'cover.jpg'), first = scenario.scenes[0];
     await film({ tabs: stage.tabs, duration: m.duration, out: video, audio: sound, preset: quick ? 'veryfast' : 'medium', onProgress: p => log(`кадры ${Math.round(p * 100)}%`) }); lap('кадры');
     sheet(await stills(stage.tabs[0], Array.from({ length: 12 }, (_, i) => (i + 0.4) * m.duration / 12)), join(dir, 'sheet.jpg'), 6, 240);
-    const c = await coverShot(stage.tabs[0], { theme: scenario.theme, seed, lang: scenario.lang, image: first.image, ...(first.prop && first.prop.photo ? { photo: first.prop.photo, label: first.prop.label } : {}), ...(scenario.cover || { lines: first.lines || [first.say || first.question] }) }, urls); writeFileSync(cover, c.jpg);
+    const face = { theme: scenario.theme, seed, lang: scenario.lang, image: first.image, ...(first.prop && first.prop.photo ? { photo: first.prop.photo, label: first.prop.label } : {}), ...(scenario.cover || { lines: first.lines || [first.say || first.question] }) };
+    const c = await coverShot(stage.tabs[0], face, urls); writeFileSync(cover, c.jpg);
+    const ru = scenario.lang === 'ru', story = join(dir, 'story.jpg'); writeFileSync(story, (await coverShot(stage.tabs[0], { ...face, kicker: ru ? 'Новый ролик' : 'Yangi rolik', foot: ru ? 'Смотрите в профиле' : 'Profilda ko‘ring' }, urls)).jpg); // та же обложка карточкой для сторис
     const q = check(video, { hasVoice: by !== 'без голоса' }); lap('проверка');
-    return { ok: q.ok && !c.problems.length, bad: [...q.bad, ...c.problems], info: { ...q.info, voice: by, mood, scenes: m.scenes }, video, cover, sound, took };
+    return { ok: q.ok && !c.problems.length, bad: [...q.bad, ...c.problems], info: { ...q.info, voice: by, heard, mood, scenes: m.scenes }, video, cover, story, sound, took };
   } finally { if (stage) await stage.close(); await web.close(); }
 }

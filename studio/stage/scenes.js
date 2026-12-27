@@ -6,24 +6,26 @@ import { duel, calc, crowd } from './money.js';
 
 const CAP_TOP = 190;
 const box = () => el('<div class="scene"></div>');
+// Реплики после главной фразы (steps у хука и истории): вопрос героя, ответ другого. show — что написать на экране, если звучит иначе.
+const answers = (s, i, c, from, where) => { let t = from; const caps = withIds(s, i).filter(x => x.say).map(x => { const d = c.voice(x.id, x.say), k = { t: t + 0.12, dur: d, text: x.show || x.say, ru: x.ru, id: x.id, ...where }; t += d + 0.12; return k; }); return { caps, end: t }; };
 const note = (root, text) => { if (text) root.append(css(el(`<div class="foot">${esc(text)}</div>`), { top: '1462px' })); };
 
 // ---------- хук и крупная фраза ----------
 function hook(s, i, c, mode = 'punch') {
   const root = box(), cues = [], caps = [];
-  const d = c.voice(`${i}`, s.say), dur = Math.max(s.dur || 0, d + 0.3, 1.7);
+  const d = c.voice(`${i}`, s.say), more = answers(s, i, c, d, s.high ? { y: 1455, anchor: 'bottom' } : { y: CAP_TOP + 30 }), dur = Math.max(s.dur || 0, more.end + 0.3, 1.7);
   let pic = null;
-  if (s.image) { pic = picture(c.img(s.image), s.move || 'in', s.shade || 'bottom'); root.append(pic.node); }
+  if (s.image) { pic = picture(c.img(s.image), s.move || 'in', s.shade || (s.high ? 'top' : 'bottom')); root.append(pic.node); }
   const prop = hookProp(s, c, cues);
-  const low = !!s.image; // с картинкой текст внизу, предмет вверху, герой посередине
-  const ttl = title(s.lines || [s.say], { top: low ? 960 : prop ? 860 : 520, height: low ? 400 : prop ? 440 : 700, size: s.image || prop ? 112 : 132 });
+  const low = !!s.image; // с картинкой текст внизу, предмет вверху, герой посередине; high — заголовок сверху, когда герой в нижней половине кадра
+  const ttl = title(s.lines || [s.say], { top: s.high ? 200 : low ? 960 : prop ? 860 : 520, height: s.high ? 360 : low ? 400 : prop ? 440 : 700, size: s.image || prop ? 112 : 132 });
   let kick = null;
   if (s.kicker) { kick = el(`<div class="kick"><b>${esc(s.kicker)}</b></div>`); root.append(kick); }
   if (prop) root.append(prop.el);
   root.append(ttl.node);
   const ru = s.ru ? el(`<div class="ru">${esc(s.ru)}</div>`) : null;
   if (ru) root.append(ru);
-  if (s.say) caps.push({ t: 0.02, dur: d, text: s.say, hidden: true, id: `${i}` });
+  if (s.say) caps.push({ t: 0.02, dur: d, text: s.say, hidden: true, id: `${i}` }); caps.push(...more.caps);
   const rows = ttl.rows, beat = k => (s.beats === false || rows < 2 ? 0 : k * Math.min(i ? 1.25 : 0.8, d * 0.52 / (rows - 1))); // первый кадр раскрывается быстрее: там решают, листать ли дальше
   cues.push([0, mode === 'punch' ? 'boom' : 'whoosh']);
   for (let k = 1; k < rows; k++) if (beat(k) > 0.1) cues.push([beat(k), k === rows - 1 ? 'slam' : 'pop']);
@@ -92,7 +94,7 @@ function bubble(x, c) {
   }
   if (x.card) return el(`<div class="msg ${side}"><div class="card"><div class="pic"><img src="${esc(c.img(x.card.img))}"></div><div class="in"><div class="nm">${esc(x.card.name)}</div><div class="pr">${esc(x.card.price)}</div>${x.card.note ? `<div class="nt">${esc(x.card.note)}</div>` : ''}</div></div></div>`);
   if (x.order) return el(`<div class="msg ${side}"><div class="order"><div class="hd"><div class="ck">${ICON.ok('#04121a', 42)}</div><div>${esc(x.order.title)}</div></div>${(x.order.lines || []).map(l => `<div class="ln">${esc(l)}</div>`).join('')}${x.order.sum ? `<div class="sm">${esc(x.order.sum)}</div>` : ''}</div></div>`);
-  return el(`<div class="msg ${side}"><div class="bub">${esc(x.text)}</div></div>`);
+  return el(`<div class="msg ${side}"><div class="bub">${esc(x.text)}${x.tr ? `<span class="tr">${esc(x.tr)}</span>` : ''}</div></div>`); // tr — перевод под сообщением, в роликах для обоих языков сразу
 }
 const read = x => (x.wait ? 0.85 : x.photo ? 0.95 : x.voice ? Math.max(1.5, reading(x.text) + 0.3) : x.card ? 1.5 : x.order ? 1.7 : reading(x.text));
 const sound = x => (x.wait ? 'wait' : x.order ? 'cash' : x.card ? 'card' : x.from === 'c' ? 'send' : 'msg');
@@ -399,15 +401,15 @@ function list(s, i, c) {
 
 // ---------- кадр истории ----------
 function story(s, i, c) {
-  const root = box(), v = c.voice(`${i}`, s.say), dur = Math.max(s.dur || 0, v + 0.22, 1.5);
+  const root = box(), v = c.voice(`${i}`, s.say), low = { y: 1455, anchor: 'bottom' }, more = answers(s, i, c, v, low), talk = more.caps.length > 0, dur = Math.max(s.dur || 0, more.end + 0.22, 1.5); // talk: вопрос в облачке, ответ подписью
   const pic = picture(c.img(s.image), s.move || 'in'); root.append(pic.node);
   const tag = s.tag ? el(`<div class="kick" style="top:215px"><b>${esc(s.tag)}</b></div>`) : null; if (tag) root.append(tag);
-  const math = (s.math || []).map((m, k, l) => ({ n: el(`<div class="mth">${esc(m).replace(/\*([^*]+)\*/g, '<b>$1</b>')}</div>`), t: 0.15 + k * Math.max(0.6, v * 0.75 / l.length) })), sums = math.length ? css(el('<div class="mths"></div>'), { top: tag ? '310px' : '205px' }) : null; if (sums) { math.forEach(m => sums.append(m.n)); root.append(sums); }
+  const math = (s.math || []).map((m, k, l) => ({ n: el(`<div class="mth">${esc(m).replace(/\*([^*]+)\*/g, '<b>$1</b>')}</div>`), t: (talk ? more.caps[0].t + 0.2 : 0.15) + k * Math.max(0.6, (talk ? more.end - v : v) * 0.75 / l.length) })), sums = math.length ? css(el('<div class="mths"></div>'), { top: s.math_y ? s.math_y + 'px' : tag ? '310px' : '205px' }) : null; if (sums) { math.forEach(m => sums.append(m.n)); root.append(sums); }
   let say = null; // реплика героя
   if (s.bubble) { say = el(`<div class="abs" style="left:70px;right:70px;top:${s.bubble_y || 330}px;display:flex;justify-content:${s.bubble_side === 'right' ? 'flex-end' : 'flex-start'}"><div class="bub" style="max-width:820px;background:#fff;color:#111a2c;font-weight:800;font-size:58px;border-bottom-${s.bubble_side === 'right' ? 'right' : 'left'}-radius:12px;box-shadow:0 30px 70px -20px rgba(0,0,0,.7)">${esc(s.bubble)}</div></div>`); root.append(say); }
   return {
     el: root, dur, cues: [[0, s.sfx || 'whoosh'], ...(s.bubble ? [[0.3, 'pop']] : []), ...math.map(m => [m.t, 'pop'])],
-    caps: s.say ? [{ t: 0.05, dur: v, text: s.say, ru: s.ru, y: 1455, anchor: 'bottom', id: `${i}` }] : [],
+    caps: [...(s.say ? [{ t: 0.05, dur: v, text: s.say, ru: s.ru, ...low, id: `${i}`, hidden: talk && !!s.bubble }] : []), ...more.caps],
     ready() { pic.place(); for (const m of math) for (let z = 62; m.n.scrollWidth > 900 && z > 32;) m.n.style.fontSize = (z -= 2) + 'px'; },
     at(t) { pic.at(t / dur); for (const m of math) { const p = spring(t - m.t, 2.7, 0.5); show(m.n, clamp((t - m.t) / 0.08)); m.n.style.transform = `scale(${lerp(0.7, 1, p).toFixed(3)})`; } if (tag) tag.style.transform = `scale(${spring(t, 2.6, 0.55).toFixed(3)})`; if (say) { const p = spring(t - 0.28, 2.6, 0.5); show(say, clamp((t - 0.28) / 0.08)); say.style.transform = `scale(${lerp(0.7, 1, p).toFixed(3)})`; say.style.transformOrigin = s.bubble_side === 'right' ? '90% 100%' : '10% 100%'; } }
   };

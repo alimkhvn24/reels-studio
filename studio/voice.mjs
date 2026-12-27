@@ -113,13 +113,22 @@ function silero(list, dir, lang) {
 // Узбекские oʻ и gʻ для Google пишем настоящей буквой ʻ (U+02BB), а не кавычкой: в пробе голосов с ней было меньше всего ошибок.
 const letters = t => t.replace(/([og])[‘'`]/gi, '$1ʻ').replace(/(\p{L})’(?=\p{L})/gu, '$1ʼ');
 // ask — функция, которая просит у сервера голос Google и возвращает WAV или null. needs: 'google' — запасной голос не подходит.
-export async function voiceover(scenario, dir, ask, needs) {
+// ear — проверка на слух (ear.mjs). Дубль не разделился на фразы или сказан не так — просим второй, другим голосом, и берём лучший. Оба плохие — ролик ждёт завтра.
+const TAKES = 2;
+export async function voiceover(scenario, dir, ask, needs, ear) {
   mkdirSync(dir, { recursive: true });
-  const list = lines(scenario), lang = scenario.lang || 'uz'; if (!list.length) return { clips: {}, by: 'без голоса' };
+  const list = lines(scenario), lang = scenario.lang || 'uz', said = list.map(l => speakable(l.text, lang)); if (!list.length) return { clips: {}, by: 'без голоса' }; let best = null, takes = 0;
   if (ask) try {
-    const wav = await ask({ lang, host: scenario.host, lines: list.map(l => ({ text: letters(speakable(l.text, lang)), style: l.style, by: l.by })) });
-    if (wav) { const f = join(dir, 'google.wav'); writeFileSync(f, wav); const parts = cut(decode(f), list.map(l => speakable(l.text, lang)), list.map(l => (l.by && l.by !== scenario.host ? l.by : ''))); if (parts) return { clips: Object.fromEntries(list.map((l, i) => [l.id, tighten(parts[i], /…/.test(l.text) ? 0.6 : 0.34)])), by: 'google' }; console.warn('голос Google не разделился на фразы, беру запасной'); }
+    for (let k = 0; k < TAKES; k++) {
+      const wav = await ask({ lang, host: scenario.host, take: k, lines: list.map((l, i) => ({ text: letters(said[i]), style: l.style, by: l.by })) }); if (!wav) break; takes++;
+      const f = join(dir, `google${k || ''}.wav`); writeFileSync(f, wav); const parts = cut(decode(f), said, list.map(l => (l.by && l.by !== scenario.host ? l.by : ''))); if (!parts) { console.warn('  дубль не разделился на фразы'); continue; }
+      const heard = ear ? await ear(f, list.map(l => l.text).join(' '), lang) : null; if (heard && !heard.ok) console.warn(`  на слух: расхождений ${heard.bad}%`);
+      if (!best || heard && (heard.ok || heard.bad < (best.heard ? best.heard.bad : 100))) best = { parts, heard }; if (!heard || heard.ok) break;
+    }
   } catch (e) { console.warn('голос Google:', e.message); }
+  const h = best && best.heard; if (h && h.poor) throw Object.assign(new Error(`озвучка: в двух дублях слышно не то, расхождений ${h.bad}%: ${h.diff.slice(0, 3).join('; ')}`), { voice: true });
+  if (best) return { clips: Object.fromEntries(list.map((l, i) => [l.id, tighten(best.parts[i], /…/.test(l.text) ? 0.6 : 0.34)])), by: 'google', heard: h && { bad: h.bad, takes, diff: h.ok ? [] : h.diff.slice(0, 3) } };
+  if (needs === 'google' && takes) throw Object.assign(new Error('озвучка: голос не разделился на фразы'), { voice: true });
   const clips = needs !== 'google' ? silero(list, dir, lang) : null;
   return clips ? { clips, by: 'silero' } : { clips: {}, by: 'без голоса' };
 }
