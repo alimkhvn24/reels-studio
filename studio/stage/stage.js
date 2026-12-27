@@ -85,7 +85,7 @@ async function cover(k, o = {}) {
   if (snap) root.append(css(el(`<div class="snap"><div class="ph"><img src="${esc(c.img(k.photo))}"></div><span>${esc(k.label || '')}</span></div>`), { left: '270px', top: '290px', width: '540px', height: '570px', transform: 'rotate(-4deg)' }));
   const ttl = title(k.lines, { top: pic ? 1000 : snap ? 890 : 640, height: pic || snap ? 430 : 620, size: pic ? 126 : 142, min: 60 }); root.append(ttl.node);
   root.append(css(el('<div class="logo" style="font-size:54px">Get<span class="g">Savdo</span></div>'), { top: k.foot ? '262px' : pic ? '1490px' : '1350px' }));
-  if (k.foot) root.append(css(el(`<div class="kick"><b style="background:rgba(9,16,30,.82);color:#eef3fb;border:3px solid var(--a);letter-spacing:0;text-transform:none;font-size:40px">${esc(k.foot)}</b></div>`), { top: pic ? '1475px' : '1340px' })); // карточка для сторис: куда смотреть дальше
+  if (k.foot) root.append(css(el(`<div class="kick"><b style="background:rgba(9,16,30,.82);color:#eef3fb;border:3px solid var(--a);letter-spacing:0;text-transform:none;font-size:40px">${esc(k.foot)}</b></div>`), { top: pic ? '1475px' : '1340px' }), css(el(`<div>${AI[k.lang] || AI.ru}</div>`), { position: 'absolute', left: 0, right: 0, top: '1622px', textAlign: 'center', font: '500 24px Manrope', color: 'rgba(238,243,251,.62)' })); // карточка для сторис: куда смотреть дальше и пометка про ИИ
   await photos(root); if (pic) { pic.place(); pic.at(0.4); } ttl.place(c, 'обложка'); ttl.at(9);
   const kick = root.querySelector('.kick'); kick.style.top = ttl.top - 112 + 'px';
   return { problems };
