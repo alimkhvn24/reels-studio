@@ -41,11 +41,14 @@ export async function openStage({ scenario, voice = {}, images = {}, base, pages
   } catch (e) { await chrome.close(); throw e; }
 }
 
+// Потолок потока в Мбит/с по длине ролика, чтобы файл всегда был легче 18 МБ: тяжелее 20 Telegram владельцу не покажет, а проверка бракует после 19. 14 — запас буфера, 0,21 — звук.
+export const ceiling = duration => Math.min(9, +((18 * 8.39 - 14 - 0.21 * duration) / duration).toFixed(2));
+
 // Снимает все кадры по порядку и отдаёт ffmpeg. Ключ -shortest сюда не ставить: он обрезал картинку на 2 секунды раньше звука, пропадал призыв в конце.
 export async function film({ tabs, duration, out, audio, crf = 19, preset = 'medium', onProgress }) {
   const total = Math.round(duration * FPS);
   const ff = spawn(FFMPEG, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'mjpeg', '-i', '-', ...(audio ? ['-i', audio] : []),
-    '-vf', 'scale=in_range=full:out_range=tv:out_color_matrix=bt709,format=yuv420p', '-c:v', 'libx264', '-preset', preset, '-crf', String(crf), '-maxrate', '9M', '-bufsize', '14M', '-profile:v', 'high', '-g', '60', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-color_range', 'tv',
+    '-vf', 'scale=in_range=full:out_range=tv:out_color_matrix=bt709,format=yuv420p', '-c:v', 'libx264', '-preset', preset, '-crf', String(crf + (duration > 34 ? 2 : 0)), '-maxrate', ceiling(duration) + 'M', '-bufsize', '14M', '-profile:v', 'high', '-g', '60', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-color_range', 'tv',
     ...(audio ? ['-c:a', 'copy'] : []), '-movflags', '+faststart', out], { stdio: ['pipe', 'ignore', 'pipe'] });
   let err = ''; ff.stderr.on('data', d => { err += d; });
   const done = new Promise((ok, bad) => { ff.on('error', bad); ff.on('close', c => (c ? bad(new Error('ffmpeg: ' + err.slice(-600))) : ok())); });
