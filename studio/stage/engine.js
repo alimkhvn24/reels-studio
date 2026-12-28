@@ -91,6 +91,16 @@ export function title(rows, { top, height, size = 118, min = 54, valign = 'cente
   };
 }
 
+// Бесплатная нейросеть иногда заканчивает картинку глухой тёмной полосой вместо тени. Где полоса начинается: доля высоты, 1 — её нет. px — точки RGBA построчно.
+export function bandTop(px, w, h) {
+  let y = h; for (; y > h / 2; y--) {
+    let lo = 255, hi = 0, sum = 0; for (let i = (y - 1) * w * 4, e = i + w * 4; i < e; i += 4) { const v = px[i] * 0.3 + px[i + 1] * 0.59 + px[i + 2] * 0.11; lo = Math.min(lo, v); hi = Math.max(hi, v); sum += v; }
+    if (hi - lo > 26 || sum / w > 64) break;
+  }
+  return h - y < h * 0.03 ? 1 : y / h;
+}
+const band = im => { try { const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = 64; c.height = 584; x.drawImage(im, 0, 0, 64, 584); return bandTop(x.getImageData(0, 0, 64, 584).data, 64, 584); } catch { return 1; } }; // картинку с чужого адреса прочитать нельзя
+
 // Картинка во весь экран с медленным движением камеры.
 export function picture(src, move = 'in', shade = 'bottom') {
   const node = el(`<div class="img"><img src="${esc(src)}"></div>`);
@@ -103,7 +113,10 @@ export function picture(src, move = 'in', shade = 'bottom') {
   let base = 1; const low = shade === 'duel'; // над схваткой висят счётчики, внизу подпись: лица поднимаем между ними
   return {
     node,
-    place() { const r = Math.max(W / im.naturalWidth, H / im.naturalHeight); base = r * (low ? 1.18 : 1.04); im.style.width = im.naturalWidth + 'px'; im.style.margin = `${-im.naturalHeight / 2}px 0 0 ${-im.naturalWidth / 2}px`; },
+    place(up = 0) { // up — поднять картинку. Низ поднятой и всё над чёрной полосой плавно тает, иначе на светлом кадре видна резкая черта
+      const r = Math.max(W / im.naturalWidth, H / im.naturalHeight), b = band(im) * 100; base = r * (low ? 1.18 : 1.04); im.style.width = im.naturalWidth + 'px'; im.style.margin = `${-im.naturalHeight / 2 - up}px 0 0 ${-im.naturalWidth / 2}px`;
+      if (up || b < 100) im.style.maskImage = `linear-gradient(#000 ${Math.min(up ? 74 : 100, b - 8).toFixed(1)}%,transparent ${b.toFixed(1)}%)`;
+    },
     at(p) {
       const q = E.io(clamp(p)) * 0.5 + clamp(p) * 0.5;
       const m = { in: [1, 1.17, 0, 0, 0, -30], out: [1.18, 1.02, 0, 0, -26, 0], left: [1.14, 1.14, 60, -60, 0, 0], right: [1.14, 1.14, -60, 60, 0, 0], up: [1.14, 1.16, 0, 0, 60, -60] }[move] || [1, 1.15, 0, 0, 0, 0];

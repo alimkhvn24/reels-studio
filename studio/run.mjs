@@ -35,8 +35,8 @@ async function build(job) {
   const dir = join(OUT, String(job.n)), images = {}, s = job.scenario; rmSync(dir, { recursive: true, force: true }); mkdirSync(join(dir, 'art'), { recursive: true });
   for (const f of names('products')) images[f.replace(/\.\w+$/, '')] = `/assets/products/${f}`;
   let i = 0; for (const [name, a] of Object.entries(job.art || {})) {
-    const face = a.who.length === 1 && join(ASSETS, 'cast', a.who[0] + '.jpg'), ready = join(ASSETS, 'story', `${job.bank || ''}-${name}.jpg`);
-    if (job.bank && existsSync(ready)) { images[name] = `/assets/story/${job.bank}-${name}.jpg`; continue; }
+    const face = a.who.length === 1 && join(ASSETS, 'cast', a.who[0] + '.jpg'), kept = `${job.bank || job.n}-${name}.jpg`; // картинка уже нарисована и просмотрена: у роликов банка по имени, у написанных ИИ по номеру
+    if (existsSync(join(ASSETS, 'story', kept))) { images[name] = '/assets/story/' + kept; continue; }
     const b = await picture(a.prompt, { seed: (s.seed || 1) * 10 + i++, ref: face && existsSync(face) ? readFileSync(face) : undefined }), f = name + (b[0] === 0x89 ? '.png' : '.jpg'); writeFileSync(join(dir, 'art', f), b); images[name] = '/work/art/' + f; console.log('  картинка', name);
   }
   const r = await make({ scenario: s, images, dir, ask: ({ take = 0, ...q }) => voice({ ...q, seed: (s.seed || job.n) + take, best: !!job.again }), needs: job.needs || 'any' }); if (!r.ok) throw new Error('проверка: ' + r.bad.join('; '));
